@@ -14,6 +14,7 @@
 window.UNITS = window.UNITS || [];
 window.UNITS.push({
 id: 1, title: 'العضلات والحركة', en: 'Muscles and Movement',
+hero: { fig: 'sarc', start: .15, ends: ['منبسطة', 'منقبضة'], label: 'درجة انقباض القطعة العضلية', tip: 'حرّك المؤشر: القطعة I تنكمش، والقطعة A ثابتة.' },
 lessons: [
   { id: 1, no: '1-1', title: 'تشريح العضلات', en: 'Muscle Anatomy' },
   { id: 2, no: '1-2', title: 'الخصائص الوظيفية للعضلات', en: 'Physiology of Muscle' }
@@ -449,7 +450,7 @@ written: [
   e: 'ابحث في كل تعريف عن الكلمة المفتاحية: رأس الميوسين مع الأكتين للجسر، وتخزين الكالسيوم للشبكة البلازمية، والدفع بعد إطلاق {ADP} لقوة التجديف، ونقص الحجم للضمور.' }
 ],
 /* ---------------- final exam guide ---------------- */
-exam: {
+exam: { must: 'fast',
   // counts: [topic, collected practice exams 2021-2022, book]. The exams file has 130 Unit 1 questions within
   // the current book, and the book has 36 numbered questions. One book question is a research task and is not listed.
   // Sorting by topic is a judgement, so treat the counts as approximate.
@@ -506,4 +507,3 @@ sheet: [
 ['خصائص العضلة والضمور', 21, [['list', ['**المرونة:** تعود إلى شكلها. **الانقباض:** تقصر وتبذل قوة. **الاستثارة:** تستجيب للإشارة.', '**الضمور:** ضعف ونقص في الحجم بسبب المرض أو قلّة الاستخدام أو الشيخوخة. يقلّ المقطع العرضي وسرعة القصر، والطول ثابت.']]]]
 ]
 });
-window.UNITS.push({ id: 2, title: 'الجهاز الدوراني', en: 'Circulatory System', soon: true }, { id: 3, title: 'النقل في النباتات', en: 'Transport in Plants', soon: true });

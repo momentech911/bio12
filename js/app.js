@@ -1,23 +1,33 @@
 {
-const U = window.UNITS[0], FIG = window.FIG, $ = (s, r = document) => r.querySelector(s), app = $('#app');
+const FIG = window.FIG, $ = (s, r = document) => r.querySelector(s), app = $('#app');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const f = s => esc(s).replace(/\{([^}]+)\}/g, '<bdi lang="en" dir="ltr">$1</bdi>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 const LV = { 1: ['سهل', 'تذكّر المصطلحات والحقائق'], 2: ['متوسط', 'افهم وقارن وسمِّ الرسوم'], 3: ['صعب', 'طبّق وحلّل وفسّر'] };
-const byId = Object.fromEntries(U.qs.map(q => [q.id, q])), openById = Object.fromEntries([...U.written, ...U.exam.likely.map(q => ({ ...q, ps: [['', q.a]] }))].map(q => [q.id, { ...q, k: 'open', a: q.ps.flatMap(p => p[1]) }]));
+// The open unit. setUnit fills these from its content file.
+let U, byId, openById;
 const Q = id => byId[id] || openById[id];
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const range = n => [...Array(n).keys()];
 
-/* saved progress: kept in this browser only */
-const KEY = 'bio12-u1';
-let S = { best: {}, seen: {}, known: {}, mock: null, quiz: null, scope: 0, noteLs: 1, part: {}, quick: {}, path: {}, wr: {}, deck: 0, rev: {}, ex: 0 };
+/* saved progress: kept in this browser only, separately for each unit under bio12-u1, bio12-u2... */
+const KEY = () => 'bio12-u' + U.id, LAST = 'bio12-unit';
+const fresh = () => ({ best: {}, seen: {}, known: {}, mock: null, quiz: null, scope: 0, noteLs: 1, part: {}, quick: {}, path: {}, wr: {}, deck: 0, rev: {}, ex: 0 });
+let S;
 // Spaced review: rev[id] = { n: correct answers so far, due: day number }. A wrong answer is due today.
 // A correct answer on or after the due day moves it on by GAP days, and after the last one it leaves the list.
 const GAP = [1, 3], today = () => { const d = new Date(); return Math.floor((d - d.getTimezoneOffset() * 60000) / 864e5); };
 const review = (id, ok) => { const r = S.rev[id], t = today(); if (!ok) S.rev[id] = { n: 0, due: t }; else if (r && r.due <= t) { if (r.n < GAP.length) S.rev[id] = { n: r.n + 1, due: t + GAP[r.n] }; else delete S.rev[id]; } };
 const valid = s => { if (s?.quiz && !s.quiz.items?.every(i => Q(i.id))) s.quiz = null; s?.quiz?.items.forEach(i => { if (Q(i.id).k === 'open' && typeof i.ans === 'string') i.ans = [i.ans]; }); if (s?.deck === 3) s.deck = 0; if (s?.seen && !s.rev) s.rev = Object.fromEntries(Object.keys(s.seen).filter(i => s.seen[i] === 0).map(i => [i, { n: 0, due: today() }])); return s; };
-try { Object.assign(S, valid(JSON.parse(localStorage.getItem(KEY) || '{}'))); } catch {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const save = () => { try { localStorage.setItem(KEY(), JSON.stringify(S)); } catch {} };
+const setUnit = id => {
+  U = window.UNITS.find(u => u.id === id && !u.soon) || window.UNITS[0];
+  byId = Object.fromEntries(U.qs.map(q => [q.id, q]));
+  openById = Object.fromEntries([...U.written, ...U.exam.likely.map(q => ({ ...q, ps: [['', q.a]] }))].map(q => [q.id, { ...q, k: 'open', a: q.ps.flatMap(p => p[1]) }]));
+  S = fresh(); try { Object.assign(S, valid(JSON.parse(localStorage.getItem(KEY()) || '{}'))); } catch {}
+  try { localStorage.setItem(LAST, U.id); } catch {}
+  queue = null; flip = false; browse = false; pending = null; quitArm = 0; resetArm = false; box = null; stepAt = {}; sim = U.hero.start;
+  document.title = `أحياء 12: ${U.title}`;
+};
 
 const starSvg = on => `<svg viewBox="0 0 24 24" class="${on ? 'on' : ''}"><path d="M12 2.5l2.9 6.2 6.7.8-5 4.6 1.4 6.7-6-3.4-6 3.4 1.4-6.7-5-4.6 6.7-.8z"/></svg>`;
 const nStars = p => p >= 90 ? 3 : p >= 70 ? 2 : p >= 50 ? 1 : 0;
@@ -59,25 +69,28 @@ const openStep = id => {
   else if (k === 'q') { const z = S.quiz; z && !z.done && z.step === id ? go('quiz') : pathQuiz(n); }
   else go('exam');
 };
-let sim = .15;
-const simBox = () => `<div class="sim"><div id="simfig">${FIG.sarc(sim)}</div><label class="slide" for="simr"><span>منبسطة</span><input id="simr" type="range" min="0" max="100" value="${sim * 100}" aria-label="درجة انقباض القطعة العضلية"><span>منقبضة</span></label><p class="sm mut" style="margin:0">حرّك المؤشر: القطعة I تنكمش، والقطعة A ثابتة.</p></div>`;
+let sim = 0;
+const simBox = () => `<div class="sim"><div id="simfig">${FIG[U.hero.fig](sim)}</div><label class="slide" for="simr" dir="${U.hero.dir || 'rtl'}"><span>${U.hero.ends[0]}</span><input id="simr" type="range" min="0" max="100" value="${sim * 100}" aria-label="${U.hero.label}"><span>${U.hero.ends[1]}</span></label><p class="sm mut" style="margin:0">${U.hero.tip}</p></div>`;
+const live = () => window.UNITS.filter(u => !u.soon);
+const unitSeg = () => `<div class="seg" role="group" aria-label="اختر الوحدة">${live().map(u => `<button data-a="unit" data-v="${u.id}" aria-pressed="${u === U}">الوحدة ${u.id}</button>`).join('')}</div>`;
 const home = () => {
   const done = Object.keys(S.seen).filter(i => byId[i]).length, nx = nextStep(), open = S.quiz && !S.quiz.done, all = steps(), nd = all.filter(x => x.done).length;
   const topics = Object.entries(U.topics).map(([k, n]) => { const qs = U.qs.filter(q => q.t === k), r = qs.filter(q => S.seen[q.id] === 1).length; return bar(n, pct(r, qs.length), `${r} من ${qs.length}`); }).join('');
-  return `<div class="hero"><div class="wrap"><div><h1>${U.title}</h1><p>${nd ? (nx ? `أنهيت ${nd} من ${all.length} خطوات. الخطوة التالية: ${nx.name}.` : 'أنهيت كل الخطوات. واصل التدريب لترفع نتيجتك.') : 'اتبع الخطوات بالترتيب: اقرأ، ثم احفظ المصطلحات، ثم اختبر نفسك.'}</p>
+  return `<div class="hero"><div class="wrap"><div>${unitSeg()}<h1>${U.title}</h1><p>${nd ? (nx ? `أنهيت ${nd} من ${all.length} خطوات. الخطوة التالية: ${nx.name}.` : 'أنهيت كل الخطوات. واصل التدريب لترفع نتيجتك.') : 'اتبع الخطوات بالترتيب: اقرأ، ثم احفظ المصطلحات، ثم اختبر نفسك.'}</p>
   <div class="row" style="margin-top:20px">${open ? '<button class="btn" data-a="go" data-v="quiz">أكمل اختبارك</button>' : nx ? `<button class="btn" data-a="open" data-v="${nx.id}">${nd ? 'تابع' : 'ابدأ'}: ${nx.name}</button>` : '<button class="btn" data-a="mock">اختبار تجريبي جديد</button>'}<button class="btn alt" data-a="go" data-v="quiz2">تدرّب بالمستويات</button></div></div>
   ${simBox()}</div></div>
   <div class="wrap narrow"><section><h2>خطوات دراسة الوحدة</h2><p class="mut">هذا هو الترتيب المقترح، ويمكنك فتح أي خطوة في أي وقت.</p><div class="path">${all.map(x => `${x.g ? `<h3>${x.g}</h3>` : ''}<button class="step ${x.done ? 'done' : ''} ${x === nx || x.id === nx?.id ? 'next' : ''}" data-a="open" data-v="${x.id}"><i aria-hidden="true">${x.done ? '✓' : ''}</i><span><b>${x.t}</b><em>${x.s}</em></span>${x.done ? '<span class="ok sm">تمّت</span>' : x.id === nx?.id ? '<span class="now">التالية</span>' : ''}</button>`).join('')}</div></section></div>
   <div class="band"><div class="wrap"><section><h2>إتقانك للمواضيع</h2><p class="mut">${done ? `أجبت عن ${done} من ${U.qs.length} سؤالًا.` : 'ابدأ أول خطوة لترى تقدّمك هنا.'} يُحفظ تقدّمك على هذا الجهاز فقط.</p><div class="bars">${topics}</div>
-  ${done || nd ? `<div class="row" style="margin-top:22px">${wrongIds().length ? `<button class="btn" data-a="mistakes">راجع أخطاءك (${wrongIds().length})</button>` : ''}<button class="btn alt" data-a="reset">امسح تقدّمي</button></div>` : ''}</section></div></div>
-  <div class="wrap"><section><h2>وحدات الكتاب</h2><div class="units" style="margin-top:14px">${window.UNITS.map(u => u.soon ? `<div class="unit soon"><b>${u.id}</b><span>${u.title}<br><em><bdi>${u.en}</bdi></em></span><em>قريبًا</em></div>` : `<div class="unit"><b>${u.id}</b><span>${u.title}<br><em><bdi>${u.en}</bdi></em></span><em>متاحة</em></div>`).join('')}</div></section></div>`;
+  ${done || nd ? `<div class="row" style="margin-top:22px">${wrongIds().length ? `<button class="btn" data-a="mistakes">راجع أخطاءك (${wrongIds().length})</button>` : ''}<button class="btn alt" data-a="reset">امسح تقدّمي في هذه الوحدة</button></div>` : ''}</section></div></div>
+  <div class="wrap"><section><h2>وحدات الكتاب</h2><div class="units" style="margin-top:14px">${window.UNITS.map(u => u.soon ? `<div class="unit soon"><b>${u.id}</b><span>${u.title}<br><em><bdi>${u.en}</bdi></em></span><em>قريبًا</em></div>` : `<button class="unit" data-a="unit" data-v="${u.id}" ${u === U ? 'aria-current="true"' : ''}><b>${u.id}</b><span>${u.title}<br><em><bdi>${u.en}</bdi></em></span><em>${u === U ? 'تدرسها الآن' : 'افتح الوحدة'}</em></button>`).join('')}</div></section></div>`;
 };
 
 /* ---------- notes ---------- */
-let armUp = true, step = 0;
-const cycleFig = () => `<div id="cycle">${FIG.cycle(step)}<div class="dots">${range(5).map(i => `<button data-a="step" data-v="${i}" aria-pressed="${i === step}" aria-label="الخطوة ${i + 1}">${i + 1}</button>`).join('')}</div><div class="cap" aria-live="polite"><h3>${FIG.steps[step][1]}</h3><p>${f(FIG.steps[step][2])}</p></div><div class="foot"><button class="btn alt" data-a="step" data-v="${step - 1}" ${step ? '' : 'disabled'}>السابق</button><button class="btn" data-a="step" data-v="${(step + 1) % 5}">${step < 4 ? 'التالي' : 'من البداية'}</button></div></div>`;
+let armUp = true, stepAt = {};
+// A figure shown one step at a time. FIG.STEPS[name] lists its steps as [title, text].
+const stepFig = k => { const st = FIG.STEPS[k], n = st.length, i = stepAt[k] || 0; return `<div class="stepper" data-k="${k}">${FIG[k](i)}<div class="dots">${range(n).map(x => `<button data-a="step" data-v="${x}" aria-pressed="${x === i}" aria-label="الخطوة ${x + 1}">${x + 1}</button>`).join('')}</div><div class="cap" aria-live="polite"><h3>${f(st[i][0])}</h3><p>${f(st[i][1])}</p></div><div class="foot"><button class="btn alt" data-a="step" data-v="${i - 1}" ${i ? '' : 'disabled'}>السابق</button><button class="btn" data-a="step" data-v="${(i + 1) % n}">${i < n - 1 ? 'التالي' : 'من البداية'}</button></div></div>`; };
 const armFig = () => `<div id="arm">${FIG.arm(armUp ? 1 : 0)}<div class="row" style="justify-content:center"><button class="btn alt" data-a="arm">${armUp ? 'اخفض الذراع' : 'ارفع الذراع'}</button></div></div>`;
-const figure = k => `<div class="fig">${k === 'cycle' ? cycleFig() : k === 'arm' ? armFig() : k === 'sarc' ? simBox() : FIG[k]()}</div>`;
+const figure = k => `<div class="fig">${FIG.STEPS[k] ? stepFig(k) : k === 'arm' ? armFig() : k === U.hero.fig ? simBox() : FIG[k]()}</div>`;
 const table = (h, rows) => { const stack = h.some(x => x === '') ? '' : 'stack'; return `<div class="scroll" tabindex="0"><table class="${stack}"><thead><tr>${h.map(x => x ? `<th scope="col">${f(x)}</th>` : '<td></td>').join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-l="${esc(h[i].replace(/[{}]/g, ''))}">${f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; };
 const block = ([k, a, b]) => k === 'p' ? `<p>${f(a)}</p>` : k === 'key' ? `<div class="key">${f(a)}</div>` : k === 'fig' ? figure(a) : k === 'table' ? table(a, b) : k === 'steps' ? `<ol class="steps">${a.map(x => `<li>${f(x)}</li>`).join('')}</ol>` : `<ul>${a.map(x => `<li>${f(x)}</li>`).join('')}</ul>`;
 const partAt = () => { const ps = partsOf(S.noteLs), i = Math.min(S.part[S.noteLs] || 0, ps.length - 1); return [ps, i, ps[i]]; };
@@ -88,7 +101,7 @@ const notes = () => {
   return `<div class="wrap narrow"><div class="head"><p class="mut" style="margin:0">${L.title} <bdi lang="en">${L.en}</bdi></p>
   <div class="seg" role="group" aria-label="اختر الدرس">${U.lessons.map(l => `<button data-a="lesson" data-v="${l.id}" aria-pressed="${l.id === L.id}">الدرس ${l.no}</button>`).join('')}</div>
   <label class="parts"><span>الجزء ${i + 1} من ${ps.length}</span><select id="part">${ps.map((x, j) => `<option value="${j}" ${j === i ? 'selected' : ''}>${partDone(x) ? '✓ ' : ''}${j + 1}. ${x.t}</option>`).join('')}</select></label><span class="track"><i style="width:${pct(ps.filter(partDone).length, ps.length)}%"></i></span></div>
-  <article class="note"><div class="pg">صفحة ${n.p} في الكتاب ${n.extra ? '<span class="tag">إثرائي</span>' : ''}</div><h1 id="qh" tabindex="-1">${n.t}</h1>${n.body.map(block).join('')}</article>
+  <article class="note"><div class="pg">${pages(n.p)} في الكتاب ${n.extra ? '<span class="tag">إثرائي</span>' : ''}</div><h1 id="qh" tabindex="-1">${n.t}</h1>${n.body.map(block).join('')}</article>
   <section style="padding-top:26px"><h2>تأكّد من فهمك</h2>${items.map(quickQ).join('')}
   <div class="foot" style="margin-top:26px"><button class="btn alt" data-a="part" data-v="${i - 1}" ${i ? '' : 'disabled'}>السابق</button>${last ? `<button class="btn" data-a="open" data-v="c${L.id}">${ready ? '' : 'تخطَّ إلى '}بطاقات الدرس</button>` : `<button class="btn" data-a="part" data-v="${i + 1}">${ready ? 'الجزء التالي' : 'تخطَّ الأسئلة'}</button>`}</div></section></div>`;
 };
@@ -107,7 +120,8 @@ const start = lv => { const w = q => S.seen[q.id] === 0 ? 1 : S.seen[q.id] === 1
 // The mock follows the collected practice exams: diagrams in many questions, and written questions in several parts.
 const mock = () => {
   const by = (...g) => shuffle(U.written.filter(q => g.includes(q.g))), figW = by('fig'), w = [figW[0], figW.find(q => q.fig !== figW[0].fig), by('why', 'cmp')[0], by('term')[0]], figs = new Set(w.map(q => q.fig)), out = [];
-  if (!w.some(q => q.t === 'fast')) out.push(shuffle(U.qs.filter(q => q.t === 'fast' && q.lv === 2))[0]);
+  const must = U.exam.must; // a topic that every mock includes
+  if (must && !w.some(q => q.t === must)) out.push(shuffle(U.qs.filter(q => q.t === must && q.lv === 2))[0]);
   for (const [lv, n, nf] of [[1, 5, 2], [2, 6, 2], [3, 5, 2]]) {
     const add = (list, max) => { for (const q of list) { if (out.filter(x => x.lv === lv).length >= max) break; const fk = q.fig?.replace('2', ''); if (q.x || out.includes(q) || (fk && [...figs].some(x => x?.replace('2', '') === fk))) continue; out.push(q); if (fk) figs.add(fk); } }, all = shuffle(U.qs.filter(q => q.lv === lv));
     add(all.filter(q => q.fig), nf + out.filter(x => x.lv === lv).length); add(all.filter(q => !q.fig), n);
@@ -129,7 +143,8 @@ const openBody = (q, it, lock) => { let k = 0; const one = q.ps.length === 1; re
 // After an answer: verdict, the correct answer, a button for the explanation, then the lesson and pages.
 const join = a => a.length < 2 ? a + '' : a.slice(0, -1).join(' و') + ' و' + a.at(-1);
 const pages = p => { p = [].concat(p); return `${p.length === 1 ? 'صفحة' : p.length === 2 ? 'صفحتا' : 'الصفحات'} ${join(p)}`; };
-const partFor = q => U.notes.find(n => n.tp.includes(q.t)), lessonOf = q => U.lessons.find(l => l.id === (q.ls || partFor(q).ls));
+// A question links to the note part that teaches its topic, or to the part named in at.
+const partFor = q => U.notes.find(n => q.at ? n.id === q.at : n.tp.includes(q.t)), lessonOf = q => U.lessons.find(l => l.id === (q.ls || partFor(q).ls));
 const ref = q => { const l = lessonOf(q); return `<p class="ref"><b>المرجع:</b> الدرس ${l.no} (${l.title})، ${pages(q.p)} في كتاب الطالب.${q.add ? ' يذكر الكتاب الموضوع بإيجاز، وبعض التفاصيل من خارجه.' : ''}</p>`; };
 const why = (q, link = true) => `<details class="why"><summary>اشرح الإجابة الصحيحة</summary><div><p>${f(q.e)}</p>${link ? `<button class="btn alt" data-a="topart" data-v="${partFor(q).id}">اقرأ هذا الجزء في الملخص</button>` : ''}</div></details>`;
 const correct = (q, ok) => {
@@ -190,7 +205,7 @@ const results = () => {
 let queue = null, flip = false;
 const cards = () => {
   const d = deckOf(S.deck), kn = d.filter(i => S.known[i]).length; queue ||= d.filter(i => !S.known[i]); const c = U.cards[queue[0]], nx = nextStep();
-  return `<div class="wrap narrow"><div class="head"><h1>بطاقات المصطلحات</h1><div class="seg" role="group" aria-label="اختر المجموعة">${[[0, 'الكل'], [1, 'الدرس 1-1'], [2, 'الدرس 1-2']].map(([v, t]) => `<button data-a="deck" data-v="${v}" aria-pressed="${S.deck === v}">${t}</button>`).join('')}</div><p class="mut" id="kn">حفظت ${kn} من ${d.length} مصطلحًا.</p><span class="track"><i style="width:${pct(kn, d.length)}%"></i></span></div>
+  return `<div class="wrap narrow"><div class="head"><h1>بطاقات المصطلحات</h1><div class="seg" role="group" aria-label="اختر المجموعة">${[[0, 'الكل'], ...U.lessons.map(l => [l.id, 'الدرس ' + l.no])].map(([v, t]) => `<button data-a="deck" data-v="${v}" aria-pressed="${S.deck === v}">${t}</button>`).join('')}</div><p class="mut" id="kn">حفظت ${kn} من ${d.length} مصطلحًا.</p><span class="track"><i style="width:${pct(kn, d.length)}%"></i></span></div>
   ${c ? `<button class="card ${flip ? 'back' : ''}" data-a="flip" aria-live="polite">${flip ? `<span class="d">${f(c[2])}</span>` : `<b>${c[0]}</b><bdi lang="en" class="mut">${c[1]}</bdi><span class="sm mut">اضغط لترى المعنى</span>`}</button>
   <div class="row" style="justify-content:center"><button class="btn" data-a="know" data-v="1">أعرفها</button><button class="btn alt" data-a="know" data-v="0">أراجعها لاحقًا</button><button class="btn alt" data-a="mix">اخلط</button></div><p class="mut sm" style="text-align:center;margin-top:14px">البطاقة التي تؤجّلها تعود إليك بعد قليل.</p>` : `<div class="key nextbox"><h2>أحسنت، حفظت هذه المصطلحات</h2><div class="row" style="margin-top:14px">${S.deck ? `<button class="btn" data-a="open" data-v="q${S.deck}">اختبار الدرس</button>` : nx ? `<button class="btn" data-a="open" data-v="${nx.id}">تابع: ${nx.name}</button>` : ''}<button class="btn alt" data-a="redeck">راجعها من جديد</button></div></div>`}</div>`;
 };
@@ -213,16 +228,18 @@ const sheet = () => `<div class="wrap sheet"><div class="head"><h1>ملخص لي
 
 /* ---------- rendering and events ---------- */
 const VIEW = { home, notes, quiz, cards, exam, sheet };
-const render = top => { const r = route(); $('#nav').innerHTML = TABS.map(([h, t, d]) => `<a href="#${h}" ${h === r ? 'aria-current="page"' : h === 'exam' && r === 'sheet' ? 'aria-current="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join(''); app.innerHTML = VIEW[r](); if (top) { scrollTo(0, 0); ($('#qh') || app).focus({ preventScroll: true }); } };
+const render = top => { const r = route(); $('#unit').textContent = 'الوحدة ' + U.id; $('#nav').innerHTML = TABS.map(([h, t, d]) => `<a href="#${h}" ${h === r ? 'aria-current="page"' : h === 'exam' && r === 'sheet' ? 'aria-current="true"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join(''); app.innerHTML = VIEW[r](); if (top) { scrollTo(0, 0); ($('#qh') || app).focus({ preventScroll: true }); } };
 let box = null; // id of the quick question being answered in the notes, or null in a quiz
 const cur = () => box ? quickItems(partAt()[2]).find(i => i.id === box) : S.quiz.items[S.quiz.i];
 const setPart = i => { S.part[S.noteLs] = i; save(); render(true); };
 let resetArm = false;
+const openUnit = id => { setUnit(id); go('home'); };
 const ACT = {
+  unit: v => openUnit(+v),
   go: v => { browse = v === 'quiz2'; if (browse) { if (!busy()) S.quiz = null; save(); v = 'quiz'; } go(v); }, keep: () => { $('#ask').close(); browse = false; go('quiz'); }, fresh: () => { $('#ask').close(); const f = pending; pending = null; f?.(); }, cancel: () => $('#ask').close(), print: () => print(), extab: v => { S.ex = +v; save(); render(); refocus('extab', v); }, open: v => openStep(v), part: v => { const n = partAt()[2]; if (+v > (S.part[S.noteLs] || 0)) S.path['n-' + n.id] = 1; setPart(+v); },
   topart: v => { const n = U.notes.find(x => x.id === v); S.noteLs = n.ls; S.part[n.ls] = partsOf(n.ls).indexOf(n); delete S.quick[v]; save(); go('notes'); }, scope: v => { S.scope = +v; save(); render(); }, start: v => start(+v), 
   lesson: v => { S.noteLs = +v; save(); render(true); },
-  arm: () => { armUp = !armUp; $('#arm').outerHTML = armFig(); $('[data-a=arm]').focus({ preventScroll: true }); }, step: v => { step = +v; $('#cycle').outerHTML = cycleFig(); $(`.dots [data-v="${step}"]`).focus({ preventScroll: true }); },
+  arm: () => { armUp = !armUp; $('#arm').outerHTML = armFig(); $('[data-a=arm]').focus({ preventScroll: true }); }, step: (v, b) => { const k = b.closest('.stepper').dataset.k; stepAt[k] = +v; b.closest('.stepper').outerHTML = stepFig(k); $(`.stepper[data-k=${k}] .dots [data-v="${v}"]`).focus({ preventScroll: true }); },
   pick: v => { const it = cur(), q = Q(it.id); if (q.k === 'tf') it.ans = v === 'true'; else if (q.k === 'mcq') it.ans = +v; else { const a = it.ans || [], i = a.indexOf(+v); if (i >= 0) a.splice(i, 1); else if (q.k === 'order' || a.length < q.n) a.push(+v); else { a.shift(); a.push(+v); } it.ans = a; } save(); render(); refocus('pick', v); },
   slot: v => { const it = cur(); if (it.act === +v && it.ans?.[v] !== undefined) delete it.ans[v]; it.act = +v; save(); render(); refocus('slot', v); },
   chip: v => { const it = cur(), n = Q(it.id).o.length, a = it.ans || {}; for (const k in a) if (a[k] === +v) delete a[k]; a[it.act] = +v; it.ans = a; const nx = range(n).map(i => (it.act + i) % n).find(i => a[i] === undefined); if (nx !== undefined) it.act = nx; save(); render(); refocus('chip', v); },
@@ -233,7 +250,7 @@ const ACT = {
   quit: () => { if (!quitArm) { quitArm = 1; return render(); } quitArm = 0; S.quiz = null; save(); render(true); },
   close: () => { S.quiz = null; save(); render(true); }, again: () => { const z = S.quiz; if (z.mode === 'mock') mock(); else if (z.mode === 'level') { S.scope = z.scope; start(z.lv); } else if (z.mode === 'path') pathQuiz(z.scope); else if (z.mode === 'written') written(z.g); else begin(z.mode, shuffle(z.items.map(i => i.id))); },
   mistakes: () => { const z = S.quiz, here = z?.done && route() === 'quiz' ? z.items.filter(i => i.ok === 0).map(i => i.id) : null; begin('mistakes', shuffle(here?.length ? here : wrongIds()).slice(0, 10)); }, mock, written,
-  reset: (_, b) => { if (!resetArm) { resetArm = true; b.textContent = 'اضغط مرة أخرى للمسح'; return; } resetArm = false; Object.assign(S, { best: {}, seen: {}, known: {}, mock: null, quiz: null, part: {}, quick: {}, path: {}, wr: {}, rev: {} }); queue = null; save(); render(); },
+  reset: (_, b) => { if (!resetArm) { resetArm = true; b.textContent = 'اضغط مرة أخرى للمسح'; return; } resetArm = false; { const { scope, noteLs, deck, ex } = S; S = { ...fresh(), scope, noteLs, deck, ex }; } queue = null; save(); render(); },
   deck: v => { S.deck = +v; queue = null; flip = false; save(); render(); }, flip: () => { flip = !flip; render(); $('.card').focus({ preventScroll: true }); }, mix: () => { queue = shuffle(queue); flip = false; render(); },
   redeck: () => { deckOf(S.deck).forEach(i => delete S.known[i]); queue = null; save(); render(); },
   know: v => { const id = queue.shift(); if (+v) S.known[id] = 1; else queue.splice(3, 0, id); flip = false; save(); render(); refocus('know', v); }
@@ -242,11 +259,16 @@ const refocus = (a, v) => (box ? $(`[data-q="${box}"]`) : app).querySelector(`[d
 document.addEventListener('click', e => { const n = e.target.closest('#nav a'); if (n && browse) { browse = false; if (n.hash === location.hash) render(true); } });
 $('#ask').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) ACT[b.dataset.a](); });
 app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) box = b.closest('[data-q]')?.dataset.q || null, ACT[b.dataset.a](b.dataset.v, b); });
-app.addEventListener('input', e => { if (e.target.id === 'simr') { sim = e.target.value / 100; $('#simfig').innerHTML = FIG.sarc(sim); } if (e.target.dataset.p) { const it = cur(); (it.ans ||= [])[+e.target.dataset.p] = e.target.value; save(); } });
+app.addEventListener('input', e => { if (e.target.id === 'simr') { sim = e.target.value / 100; $('#simfig').innerHTML = FIG[U.hero.fig](sim); } if (e.target.dataset.p) { const it = cur(); (it.ans ||= [])[+e.target.dataset.p] = e.target.value; save(); } });
 app.addEventListener('change', e => { if (e.target.id === 'part') return setPart(+e.target.value); const d = e.target.dataset; if (!d.t) return; const it = S.quiz.items.find(i => i.id === d.t), s = new Set(it.pts || []); e.target.checked ? s.add(+d.i) : s.delete(+d.i); it.pts = [...s]; const z = S.quiz, [g, t, p] = score(z); if (z.done) z.mode === 'mock' ? S.mock = p : keep(it); save(); if (z.done) $('#sc').innerHTML = `<div class="big">${p}%</div>${stars(p)}<p>${g} من ${t}</p>`; });
-addEventListener('hashchange', () => { if (route() !== 'quiz') browse = false; quitArm = 0; resetArm = false; flip = false; if (route() === 'cards') queue = null; render(true); });
+// A link that ends in #u2 opens Unit 2.
+const linked = () => { const m = location.hash.match(/^#u(\d+)$/); if (m) { history.replaceState(null, '', '#home'); setUnit(+m[1]); } };
+addEventListener('hashchange', () => { linked(); if (route() !== 'quiz') browse = false; quitArm = 0; resetArm = false; flip = false; if (route() === 'cards') queue = null; render(true); });
 setInterval(() => { const z = S.quiz; if (z?.mode !== 'mock' || z.done) return; if (Date.now() >= z.ends) return finish(); const c = $('#clock'); if (c) c.textContent = left(); }, 1000);
-const boot = d => { if (d?.best) Object.assign(S, valid(d)); render(); };
-const hot = window.claude?.hot; hot?.snapshot?.(() => S);
+let last = 1; try { last = +localStorage.getItem(LAST) || 1; } catch {}
+setUnit(last); linked();
+// d is the state from before a live update of the app page. Older versions sent Unit 1's progress on its own.
+const boot = d => { if (d?.best) d = { unit: 1, S: d }; if (d?.S) { setUnit(d.unit); Object.assign(S, valid(d.S)); } render(); };
+const hot = window.claude?.hot; hot?.snapshot?.(() => ({ unit: U.id, S }));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 }

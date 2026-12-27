@@ -1,4 +1,4 @@
-// Original diagrams for Unit 1, drawn as SVG. Each takes a value and returns markup.
+// Original diagrams for Unit 1 and shared drawing helpers, drawn as SVG. Each takes a value and returns markup.
 // Pass num=true to replace names with numbers for questions about the diagram.
 {
 const T = (x, y, s, o = '') => `<text x="${x}" y="${y}" ${o}>${s}</text>`;
@@ -7,6 +7,7 @@ const L = (x1, y1, x2, y2) => `<line class="lead" x1="${x1}" y1="${y1}" x2="${x2
 const svg = (w, h, alt, body) => `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${alt}">${body}</svg>`;
 const range = n => [...Array(n).keys()];
 const FIG = window.FIG = {};
+window.FIGKIT = { T, N, L, svg, range }; // shared with the other figure files
 
 /* sarcomere: c from 0 (relaxed) to 1 (contracted) */
 FIG.sarc = (c = 0, num = false, bare = false) => {
@@ -148,11 +149,12 @@ FIG.pull = () => {
     + '<line class="actin" x1="82" y1="106" x2="170" y2="106"/><line class="actin" x1="278" y1="106" x2="190" y2="106"/><circle class="joint" cx="180" cy="66" r="15"/><path class="body" d="M180 84V136M180 136L166 178M180 136L194 178"/><path class="arms" d="M180 92L142 106M180 92L218 106"/><path class="move" d="M96 52H132m-9 -8l9 8 -9 8M264 52H228m9 -8l-9 8 9 8"/>'
     + T(47, 204, 'الخزانة', 'class="b"') + T(47, 222, 'خطّ Z') + T(313, 204, 'الخزانة', 'class="b"') + T(313, 222, 'خطّ Z') + T(180, 204, 'أنت في الوسط', 'class="b"') + T(180, 222, 'خطّ M') + T(118, 128, 'حبل: أكتين') + T(238, 128, 'ذراع: ميوسين'));
 };
-FIG.steps = [
-  ['a', 'ارتباط ATP', 'يرتبط {ATP} بموقع خاص على رأس الميوسين.'],
-  ['b', 'تحلّل ATP', 'يتحلّل {ATP} إلى {ADP} و{Pi}، وتثني الطاقة الناتجة رأس الميوسين إلى الخلف.'],
-  ['c', 'تكوّن الجسر المستعرض', 'تفتح الإشارة العصبية قنوات {Ca²⁺}. يرتبط الكالسيوم بالتروبونين، فتنكشف مواقع الارتباط ويلتصق رأس الميوسين بالأكتين.'],
-  ['d', 'قوة التجديف', 'يُطلَق {ADP} و{Pi}، فيتغيّر شكل الرأس ويدفع الأكتين نحو خطّ {M}.'],
-  ['e', 'الانبساط', 'تنتهي الإشارة، ويُضخّ {Ca²⁺} إلى مخازنه بالنقل النشط، فتنبسط العضلة.']
-];
+// Figures shown one step at a time: [title, text] for each step.
+FIG.STEPS = { cycle: [
+  ['ارتباط ATP', 'يرتبط {ATP} بموقع خاص على رأس الميوسين.'],
+  ['تحلّل ATP', 'يتحلّل {ATP} إلى {ADP} و{Pi}، وتثني الطاقة الناتجة رأس الميوسين إلى الخلف.'],
+  ['تكوّن الجسر المستعرض', 'تفتح الإشارة العصبية قنوات {Ca²⁺}. يرتبط الكالسيوم بالتروبونين، فتنكشف مواقع الارتباط ويلتصق رأس الميوسين بالأكتين.'],
+  ['قوة التجديف', 'يُطلَق {ADP} و{Pi}، فيتغيّر شكل الرأس ويدفع الأكتين نحو خطّ {M}.'],
+  ['الانبساط', 'تنتهي الإشارة، ويُضخّ {Ca²⁺} إلى مخازنه بالنقل النشط، فتنبسط العضلة.']
+] };
 }
