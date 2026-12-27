@@ -27,6 +27,7 @@ FIG.sarc = (c = 0, num = false, bare = false) => {
 };
 
 /* two sarcomeres to compare: 1 relaxed, 2 contracted */
+FIG.sheet = () => FIG.sarc(0);
 FIG.sarc2 = () => `<div class="ab"><div><b>الشكل 1</b>${FIG.sarc(0, false, true)}</div><div><b>الشكل 2</b>${FIG.sarc(1, false, true)}</div></div>`;
 
 /* skeletal muscle, from bone to myofibril */
